@@ -2,13 +2,13 @@
 #
 # Built on the OpenShell community base (which already ships the copilot CLI and
 # node/npm) and adds:
-#   1. A current copilot CLI  — the base pins an older build (1.0.16) that does
+#   1. A current copilot CLI  - the base pins an older build (1.0.16) that does
 #      not know newer model slugs (e.g. gpt-5.6-sol); this installs the latest.
-#   2. /workspace/design       — pre-created so the locked-down filesystem_policy
+#   2. /workspace/design       - pre-created so the locked-down filesystem_policy
 #      (which read_writes /workspace/design) passes sandbox readiness. OpenShell
 #      locks the policy at creation, before `openshell sandbox upload` runs, so
 #      the path must already exist here.
-#   3. iverilog + verilator    — the open-source RTL simulators the reproduce and
+#   3. iverilog + verilator    - the open-source RTL simulators the reproduce and
 #      patch stages drive through the allow-listed SimTool.
 #
 # Build + use is handled by OpenShell's --from (it builds the Dockerfile into the

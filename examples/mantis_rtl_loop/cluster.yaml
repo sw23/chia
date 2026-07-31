@@ -1,4 +1,4 @@
-# Ray cluster for the Mantis RTL design-bug loop — single-machine reference.
+# Ray cluster for the Mantis RTL design-bug loop - single-machine reference.
 #
 # One worker type, `mantis_design`: a container that holds the design checkout +
 # Mantis workspace AND has the coding agent + simulators installed. Unlike
@@ -71,11 +71,15 @@ initialization_commands: []
 setup_commands: []
 worker_setup_commands: []
 
+# ${MANTIS_VENV} is expanded from the environment at config-load time (exported
+# by run_scan.sh); when unset it collapses to empty at runtime and conda is the
+# fallback. PATH is exported directly instead of sourcing bin/activate, which
+# bakes the venv's creation path and breaks if the workspace was moved.
 head_setup_commands:
-    - "source ~/.bashrc && conda activate mantis_loop"
+    - "source ~/.bashrc; if [ -n \"${MANTIS_VENV}\" ]; then export PATH=\"${MANTIS_VENV}/bin:$PATH\"; else conda activate mantis_loop; fi"
 head_start_ray_commands:
-    - "source ~/.bashrc && conda activate mantis_loop && ray stop"
-    - "source ~/.bashrc && conda activate mantis_loop && ulimit -c unlimited && ray start --head --port=6379 --include-dashboard=True --dashboard-agent-listen-port=0"
+    - "source ~/.bashrc; if [ -n \"${MANTIS_VENV}\" ]; then export PATH=\"${MANTIS_VENV}/bin:$PATH\"; else conda activate mantis_loop; fi; ray stop"
+    - "source ~/.bashrc; if [ -n \"${MANTIS_VENV}\" ]; then export PATH=\"${MANTIS_VENV}/bin:$PATH\"; else conda activate mantis_loop; fi; ulimit -c unlimited && ray start --head --port=6379 --include-dashboard=True --dashboard-agent-listen-port=0"
 worker_start_ray_commands:
     - ray stop
     - ray start --address=$RAY_HEAD_IP:6379 --dashboard-agent-listen-port=0

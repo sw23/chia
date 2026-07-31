@@ -23,7 +23,7 @@ def render_markdown(findings: List[Dict[str, Any]], meta: Dict[str, Any]) -> str
     """Render a ranked Markdown report from calibrated findings."""
     findings = sorted(findings, key=_rank)
     lines: List[str] = []
-    lines.append(f"# Mantis RTL Design-Bug Report — {meta.get('target', 'design')}")
+    lines.append(f"# Mantis RTL Design-Bug Report - {meta.get('target', 'design')}")
     lines.append("")
     lines.append(f"- Iterations run: {meta.get('iterations', '?')}")
     lines.append(f"- Backend: {meta.get('backend', '?')}  ")

@@ -3,14 +3,14 @@
 The user-facing tension the loop resolves: CHIA prefers each unit of work to be
 its own ``@ChiaFunction`` node, yet we want the *pipeline* to be data-driven so
 its topology, model tiering, fan-out shape, and iteration bounds are all editable
-without touching control-flow code. This module is the data half — an ordered
+without touching control-flow code. This module is the data half -- an ordered
 list of :class:`StageSpec` records describing the 12 stages. The node half lives
 in :mod:`chia.analysis.mantis.stages`, where each stage is a discrete decorated
 function. The driver (:mod:`examples.mantis_rtl_loop.mantis_loop`) walks this
 list and dispatches the matching node, so adding/reordering/retiering a stage is
 a data edit here.
 
-No Ray import — this is plain data, importable and testable anywhere.
+No Ray import -- this is plain data, importable and testable anywhere.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class StageSpec:
 
     :param name: stage id (one of :data:`schema.ALL_STAGES`)
     :param uses_agent: whether the stage dispatches a coding-agent prompt. When
-        ``False`` the stage is fully deterministic (pure-Python node) — e.g.
+        ``False`` the stage is fully deterministic (pure-Python node) -- e.g.
         calibration's scoring math.
     :param tier: model tier to use when ``uses_agent`` is True.
     :param fanout: how the driver expands the stage into concurrent tasks.

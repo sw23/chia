@@ -1,4 +1,4 @@
-"""Discrete CHIA nodes for the Mantis pipeline — one ``@ChiaFunction`` per stage.
+"""Discrete CHIA nodes for the Mantis pipeline -- one ``@ChiaFunction`` per stage.
 
 This is the "node" half of the data/node split (see
 :mod:`chia.analysis.mantis.config` for the data half). CHIA prefers each unit of
@@ -16,7 +16,7 @@ swarms operate on those same files. AI-generated testbenches run only through th
 allow-listed :class:`~chia.analysis.mantis.tools.SimTool` in that sandbox.
 
 Heavy imports (Ray, models, tools) are done inside the function bodies so this
-module — and the whole package — imports on a plain machine without a cluster.
+module -- and the whole package -- imports on a plain machine without a cluster.
 """
 
 from __future__ import annotations
@@ -35,16 +35,28 @@ logger = logging.getLogger("mantis.stages")
 # (which has iverilog/verilator/sby installed), so one resource label suffices.
 DESIGN_RESOURCE = "mantis_design"
 
-# Path the design checkout is uploaded to inside the OpenShell sandbox, where the
-# agent runs entirely over this copy. It lives under /sandbox -- a baseline
-# read-write path OpenShell always grants -- so the agent reaches it without the
-# policy's filesystem_policy having to enumerate it.
-SANDBOX_DESIGN_DIR = "/sandbox/design"
+# Parent (inside the sandbox) the design checkout is uploaded under. It lives
+# under /sandbox -- a baseline read-write path OpenShell always grants -- so the
+# agent reaches it without the policy's filesystem_policy having to enumerate it.
+SANDBOX_PARENT = "/sandbox"
 
 
 # --------------------------------------------------------------------------- #
 # Shared helpers (module-level, not nodes).
 # --------------------------------------------------------------------------- #
+def _sandbox_design_dir(design_dir: str) -> str:
+    """In-sandbox path of the uploaded design checkout.
+
+    ``openshell sandbox upload <src> /sandbox`` preserves the source directory
+    name, so the checkout lands at ``/sandbox/<basename(src)>`` -- which is NOT
+    necessarily ``/sandbox/design`` (the host dir may be named e.g.
+    ``mantis_design``). Derive the path from the host basename so the agent's
+    work_dir matches where the upload actually landed.
+    """
+    import os
+    return SANDBOX_PARENT + "/" + os.path.basename(str(design_dir).rstrip("/"))
+
+
 def _here():
     """NodeAffinity scheduling options pinning work to the current node."""
     import ray
@@ -101,40 +113,65 @@ def _openshell_runner_for(cfg, tools):
     field_names = {f.name for f in dataclasses.fields(OpenShellConfig)}
     kwargs = {k: v for k, v in osh.items() if k in field_names}
     if design_dir:
-        # Upload the checkout to /sandbox so it lands at /sandbox/design
-        # (= SANDBOX_DESIGN_DIR), a baseline read-write path.
-        kwargs.setdefault("uploads", [(design_dir, "/sandbox")])
+        # Upload the checkout to /sandbox; `upload` preserves the source dir
+        # name, so it lands at /sandbox/<basename(design_dir)> -- a baseline
+        # read-write path. _sandbox_design_dir() derives that same path.
+        kwargs.setdefault("uploads", [(design_dir, SANDBOX_PARENT)])
         # `download` copies the folder's CONTENTS into DEST, so target the host
         # mantis_workspace dir directly (not its parent).
         kwargs.setdefault(
             "downloads",
-            [(SANDBOX_DESIGN_DIR + "/mantis_workspace",
+            [(_sandbox_design_dir(design_dir) + "/mantis_workspace",
               design_dir + "/mantis_workspace")],
         )
     config = OpenShellConfig(policy=policy, **kwargs)
     return OpenShellRunner(config)
 
 
-def _build_llm(cfg: Dict[str, Any], tier: str, timeout_s: int, tools=None):
-    """Construct the coding-agent backend for a stage.
+def _resolve_agent(cfg: Dict[str, Any], stage_name: str, tier: str) -> Dict[str, Any]:
+    """Resolve the coding-agent spec for a stage.
 
-    Backend and per-tier model names come from ``cfg`` so the loop is
-    config-swappable (Copilot by default; Claude and others supported).
+    A stage uses the tier default (``cfg['backend']`` + ``cfg['models'][tier]`` +
+    ``cfg['reasoning_effort']`` + ``cfg['creds_resource']``) unless overridden in
+    ``cfg['agents'][stage_name]``. That per-stage map lets the loop pick a
+    different model, reasoning effort, backend, credential resource, or extra CLI
+    args for individual stages (e.g. a stronger frontier model for reproduce /
+    chain) without changing the others.
+    """
+    override = dict((cfg.get("agents") or {}).get(stage_name) or {})
+    return {
+        "backend": override.get("backend", cfg.get("backend", "copilot")),
+        "model": override.get("model") or cfg["models"][tier],
+        "effort": override.get("effort", cfg.get("reasoning_effort")),
+        "creds_resource": override.get(
+            "creds_resource", cfg.get("creds_resource", "copilot_creds")),
+        "extra_cli_args": list(override.get("extra_cli_args") or []),
+    }
+
+
+def _build_llm(cfg: Dict[str, Any], agent: Dict[str, Any], timeout_s: int, tools=None):
+    """Construct the coding-agent backend for a stage from a resolved ``agent``.
+
+    The backend, model, reasoning effort, and any per-stage extra CLI args come
+    from ``agent`` (see :func:`_resolve_agent`) so each stage can select its own
+    model -- Copilot by default (which also serves Claude Opus models), with the
+    Claude Code CLI supported as an alternate backend.
 
     When ``cfg['sandbox'] == 'openshell'`` an :class:`OpenShellRunner` (whose
     egress policy is derived from ``tools``) is injected so the agent CLI runs
     inside the sandbox; otherwise ``runner`` is ``None`` and the backends fall
     back to their default local-subprocess behavior.
     """
-    model = cfg["models"][tier]
+    model = agent["model"]
+    backend = agent["backend"]
+    effort = agent["effort"]
+    stage_extra = agent.get("extra_cli_args") or []
     system_message = cfg.get("system_prompt", "")
-    backend = cfg.get("backend", "copilot")
     design_dir = cfg["design_dir"]
-    effort = cfg.get("reasoning_effort")
     runner = _openshell_runner_for(cfg, tools)
-    # In sandbox mode the design is uploaded to a fixed in-sandbox path; the
-    # agent's work_dir must be that path, not the host checkout.
-    work_dir = SANDBOX_DESIGN_DIR if cfg.get("sandbox") == "openshell" else design_dir
+    # In sandbox mode the design is uploaded under /sandbox; the agent's work_dir
+    # must be that in-sandbox path, not the host checkout.
+    work_dir = _sandbox_design_dir(design_dir) if cfg.get("sandbox") == "openshell" else design_dir
 
     if backend == "copilot":
         from chia.models.copilot import CopilotLLM
@@ -147,14 +184,14 @@ def _build_llm(cfg: Dict[str, Any], tier: str, timeout_s: int, tools=None):
             # provides its own tools, and an auto-attached network GitHub tool
             # would breach the review's isolation (the sandbox network policy
             # blocks it too, but this stops it even in local mode).
-            extra_cli_args=["--disable-builtin-mcps"],
+            extra_cli_args=["--disable-builtin-mcps", *stage_extra],
         )
     if backend == "claude":
         from chia.models.claude import ClaudeCodeLLM
-        extra = ["--effort", effort] if effort else None
+        extra = (["--effort", effort] if effort else []) + list(stage_extra)
         return ClaudeCodeLLM(
             model=model, system_message=system_message,
-            timeout_seconds=timeout_s, extra_cli_args=extra,
+            timeout_seconds=timeout_s, extra_cli_args=extra or None,
             resume_session=False, projects_cwd=None,
             runner=runner,
         )
@@ -229,9 +266,10 @@ def parse_result_footer(text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def _dispatch(cfg: Dict[str, Any], llm, prompt: str, tools: List, here: Dict) -> Dict[str, Any]:
+def _dispatch(cfg: Dict[str, Any], agent: Dict[str, Any], llm, prompt: str,
+              tools: List, here: Dict) -> Dict[str, Any]:
     """Dispatch one agent turn on this node and return a compact result dict."""
-    creds = cfg.get("creds_resource", "copilot_creds")
+    creds = agent.get("creds_resource") or cfg.get("creds_resource", "copilot_creds")
     cli = get(llm.prompt.options(resources={creds: 1.0}, **here).chia_remote(llm, prompt, tools))
     return {
         "result": getattr(cli, "result", ""),
@@ -248,20 +286,25 @@ def _agent_stage(cfg: Dict[str, Any], stage_name: str, tier: str, timeout_s: int
     # In sandbox mode the agent sees the design at the fixed in-sandbox path, so
     # the prompt must reference those paths, not the host checkout locations.
     if cfg.get("sandbox") == "openshell":
-        design_dir = SANDBOX_DESIGN_DIR
-        workspace_dir = SANDBOX_DESIGN_DIR + "/mantis_workspace"
+        design_dir = _sandbox_design_dir(cfg["design_dir"])
+        workspace_dir = design_dir + "/mantis_workspace"
     else:
         design_dir = cfg["design_dir"]
         workspace_dir = cfg["workspace_dir"]
     prompt = skill_loader.render_stage_prompt(
-        cfg["skills_root"], stage_name, workspace_dir, design_dir, extra
+        cfg["skills_root"], stage_name, workspace_dir, design_dir, extra,
+        review_dirs=cfg.get("review_dirs"),
     )
+    # Resolve the stage's coding agent (per-stage overrides on top of the tier
+    # default) before building tools/LLM so its backend + credential resource are
+    # consistent across construction and dispatch.
+    agent = _resolve_agent(cfg, stage_name, tier)
     # Build tools before the LLM: when sandbox="openshell", _build_llm derives
     # the agent's MCP egress policy from these live tool endpoints.
     tools, cleanup = _stage_tools(cfg, stage_name, needs_sim, here)
     try:
-        llm = _build_llm(cfg, tier, timeout_s, tools=tools)
-        out = _dispatch(cfg, llm, prompt, tools, here)
+        llm = _build_llm(cfg, agent, timeout_s, tools=tools)
+        out = _dispatch(cfg, agent, llm, prompt, tools, here)
     finally:
         cleanup()
     out["stage"] = stage_name
@@ -442,7 +485,7 @@ def run_dedupe(cfg: Dict[str, Any]) -> Dict[str, Any]:
         "underlying RTL bug). Return ONLY a JSON object mapping each surviving "
         "primary id to a list of duplicate ids to merge into it, e.g. "
         '{"<primary>": ["<dup1>", "<dup2>"], "<other>": []}. Do not merge or edit '
-        "files yourself — the harness performs the merge.\n\n"
+        "files yourself -- the harness performs the merge.\n\n"
         + json.dumps(summaries, indent=2)
     )
     out = _agent_stage(cfg, schema.STAGE_DEDUPE, "utility",
@@ -493,7 +536,7 @@ def _parse_dup_map(text: str) -> Dict[str, List[str]]:
 
 
 # --------------------------------------------------------------------------- #
-# Fully deterministic stage: calibration. No agent — a pure-Python node.
+# Fully deterministic stage: calibration. No agent -- a pure-Python node.
 # --------------------------------------------------------------------------- #
 @ChiaFunction(resources={DESIGN_RESOURCE: 1})
 def run_calibrate(cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -535,7 +578,13 @@ def prepare_design(cfg: Dict[str, Any], repo_url: str, commit: str) -> Dict[str,
     from chia.analysis.mantis.finding_store import FindingStore
 
     design_dir = cfg["design_dir"]
-    os.makedirs(os.path.dirname(design_dir) or "/", exist_ok=True)
+    try:
+        os.makedirs(os.path.dirname(design_dir) or "/", exist_ok=True)
+    except OSError as e:
+        raise OSError(
+            f"cannot create parent of design_dir {design_dir!r} on this worker "
+            f"(container default leaking into a host run? set MANTIS_DESIGN_DIR "
+            f"to a writable path): {e}") from e
     if os.path.isdir(os.path.join(design_dir, ".git")):
         cmds = [["git", "-C", design_dir, "fetch", "--all", "--tags", "--prune"],
                 ["git", "-C", design_dir, "checkout", commit],

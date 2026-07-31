@@ -2,8 +2,8 @@
 
 The dv-mantis repo (https://github.com/sw23/dv-mantis) is the *source of truth*
 for the review skills. Rather than copy their text into CHIA, the loop points at
-a checkout and loads each stage's ``SKILL.md`` at run time. The skill body — the
-instructions the human would get by typing ``/mantis-researcher`` — becomes the
+a checkout and loads each stage's ``SKILL.md`` at run time. The skill body -- the
+instructions the human would get by typing ``/mantis-researcher`` -- becomes the
 system/user prompt for the agent node. This is precisely how a Mantis skill
 "becomes a CHIA function": the discrete stage node wraps the skill body, wires in
 the concrete workspace paths, and dispatches it to a coding-agent worker.
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Dict, Optional
+from typing import Dict, Optional, Sequence
 
 from chia.analysis.mantis import schema
 
@@ -67,6 +67,7 @@ def render_stage_prompt(
     workspace_dir: str,
     design_dir: str,
     extra: Optional[str] = None,
+    review_dirs: Optional[Sequence[str]] = None,
 ) -> str:
     """Compose the full prompt handed to a stage's coding-agent.
 
@@ -82,16 +83,27 @@ def render_stage_prompt(
         f"You are executing the Mantis '{stage}' stage inside a deterministic "
         f"CHIA harness.\n\n"
         f"Concrete paths for this run (use these exactly):\n"
-        f"  - Design under review (repo root, your working directory): {design_dir}\n"
+        f"  - Design under review (full repo checkout incl. VCS history, your "
+        f"working directory): {design_dir}\n"
         f"  - Mantis workspace: {workspace_dir}\n"
         f"  - Findings directory: {findings_dir}\n"
         f"  - plan.json: {os.path.join(workspace_dir, 'plan.json')}\n"
         f"  - Knowledge base: {os.path.join(workspace_dir, 'kb')}\n"
         f"  - learnings.jsonl: {os.path.join(workspace_dir, 'learnings.jsonl')}\n\n"
+    )
+    review_dirs = [d for d in (review_dirs or []) if d]
+    if review_dirs:
+        listing = "\n".join(f"  - {d}" for d in review_dirs)
+        preamble += (
+            f"Scope of review: concentrate your RTL audit on these directories "
+            f"within the checkout (relative to the repo root above); the rest of "
+            f"the repo is present only for context and VCS history:\n{listing}\n\n"
+        )
+    preamble += (
         f"State contract (schema.json): findings live one-per-file at "
         f"findings/<uuid>.json. When you need to create, update, merge, or delete "
         f"a finding, prefer the provided finding-store tools over ad-hoc file "
-        f"edits or one-off scripts. Do not print full finding JSON back to me — "
+        f"edits or one-off scripts. Do not print full finding JSON back to me -- "
         f"return only ids/status/counts. The harness runs verification and "
         f"control flow; do not invoke the next stage yourself.\n\n"
         f"--- BEGIN SKILL: {STAGE_TO_SKILL_DIR[stage]} ---\n"

@@ -118,7 +118,7 @@ def test_openshell_runner_for_loads_file_policy_and_binds_binaries(tmp_path):
 
 
 def _min_llm_cfg(sandbox: str) -> dict:
-    """Minimal cfg exposing every key `_build_llm` reads."""
+    """Minimal cfg exposing every key `_build_llm` / `_resolve_agent` read."""
     return {
         "sandbox": sandbox,
         "openshell": {},
@@ -144,9 +144,60 @@ def test_build_llm_forwards_runner(monkeypatch):
     tools = [types.SimpleNamespace(name="t", hostname="h", port=1)]
 
     # openshell -> a live OpenShellRunner is threaded into the backend.
-    stages._build_llm(_min_llm_cfg("openshell"), "frontier", 60, tools=tools)
+    cfg = _min_llm_cfg("openshell")
+    agent = stages._resolve_agent(cfg, "researcher", "frontier")
+    stages._build_llm(cfg, agent, 60, tools=tools)
     assert isinstance(captured["runner"], OpenShellRunner)
 
     # local -> runner is None (unchanged default local-subprocess behavior).
-    stages._build_llm(_min_llm_cfg("local"), "frontier", 60, tools=tools)
+    cfg = _min_llm_cfg("local")
+    agent = stages._resolve_agent(cfg, "researcher", "frontier")
+    stages._build_llm(cfg, agent, 60, tools=tools)
     assert captured["runner"] is None
+
+
+def test_resolve_agent_tier_default():
+    cfg = {
+        "backend": "copilot",
+        "creds_resource": "copilot_creds",
+        "models": {"frontier": "gpt-x", "utility": "gpt-y"},
+        "reasoning_effort": "high",
+    }
+    agent = stages._resolve_agent(cfg, "researcher", "frontier")
+    assert agent == {
+        "backend": "copilot",
+        "model": "gpt-x",
+        "effort": "high",
+        "creds_resource": "copilot_creds",
+        "extra_cli_args": [],
+    }
+
+
+def test_resolve_agent_per_stage_override():
+    cfg = {
+        "backend": "copilot",
+        "creds_resource": "copilot_creds",
+        "models": {"frontier": "gpt-x", "utility": "gpt-y"},
+        "reasoning_effort": "high",
+        "agents": {
+            "reproduce": {"model": "claude-opus-4.8", "effort": "high",
+                          "extra_cli_args": ["--context", "long_context"]},
+            "review": {"backend": "claude", "creds_resource": "claude_creds"},
+        },
+    }
+    # Override swaps just the model + effort + context args; backend/creds fall
+    # back to defaults.
+    repro = stages._resolve_agent(cfg, "reproduce", "frontier")
+    assert repro["backend"] == "copilot"
+    assert repro["model"] == "claude-opus-4.8"
+    assert repro["effort"] == "high"
+    assert repro["creds_resource"] == "copilot_creds"
+    assert repro["extra_cli_args"] == ["--context", "long_context"]
+    # A different stage can swap the backend + credential resource.
+    review = stages._resolve_agent(cfg, "review", "utility")
+    assert review["backend"] == "claude"
+    assert review["model"] == "gpt-y"  # model still tier default
+    assert review["creds_resource"] == "claude_creds"
+    # An untouched stage stays on the tier default.
+    plan = stages._resolve_agent(cfg, "plan", "utility")
+    assert plan["backend"] == "copilot" and plan["model"] == "gpt-y"

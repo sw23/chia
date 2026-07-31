@@ -8,13 +8,13 @@ and the deterministic transforms that let the two run together to hunt design
 bugs in open-source RTL.
 
 Design split:
-  * :mod:`~chia.analysis.mantis.schema`        — state contract (schema.json in code)
-  * :mod:`~chia.analysis.mantis.finding_store` — deterministic workspace store
-  * :mod:`~chia.analysis.mantis.merge`         — dedupe-merge + risk calibration
-  * :mod:`~chia.analysis.mantis.skill_loader`  — SKILL.md -> agent prompt
-  * :mod:`~chia.analysis.mantis.config`        — the pipeline as data (StageSpec)
-  * :mod:`~chia.analysis.mantis.tools`         — MCP tools (state + simulators)
-  * :mod:`~chia.analysis.mantis.stages`        — one @ChiaFunction per stage
+  * :mod:`~chia.analysis.mantis.schema`        -- state contract (schema.json in code)
+  * :mod:`~chia.analysis.mantis.finding_store` -- deterministic workspace store
+  * :mod:`~chia.analysis.mantis.merge`         -- dedupe-merge + risk calibration
+  * :mod:`~chia.analysis.mantis.skill_loader`  -- SKILL.md -> agent prompt
+  * :mod:`~chia.analysis.mantis.config`        -- the pipeline as data (StageSpec)
+  * :mod:`~chia.analysis.mantis.tools`         -- MCP tools (state + simulators)
+  * :mod:`~chia.analysis.mantis.stages`        -- one @ChiaFunction per stage
 
 The runnable loop lives at ``examples/mantis_rtl_loop/``.
 

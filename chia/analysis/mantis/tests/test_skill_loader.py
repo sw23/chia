@@ -60,6 +60,28 @@ def test_render_stage_prompt_embeds_paths_and_body(skills_root):
     assert "finding-store tools" in prompt
 
 
+def test_render_stage_prompt_scopes_review_dirs(skills_root):
+    prompt = skill_loader.render_stage_prompt(
+        skills_root, schema.STAGE_RESEARCHER,
+        workspace_dir="/ws", design_dir="/design",
+        review_dirs=["rtl", "src/verilog"],
+    )
+    assert "Scope of review" in prompt
+    assert "- rtl" in prompt and "- src/verilog" in prompt
+
+
+def test_render_stage_prompt_no_review_dirs_section_when_empty(skills_root):
+    # No scoping section when review_dirs is absent/empty (whole-repo review).
+    prompt = skill_loader.render_stage_prompt(
+        skills_root, schema.STAGE_RESEARCHER,
+        workspace_dir="/ws", design_dir="/design",
+        review_dirs=[],
+    )
+    assert "Scope of review" not in prompt
+    # The full-checkout + VCS-history note is still present.
+    assert "VCS history" in prompt
+
+
 # Opt-in check against a real dv-mantis checkout (mirrors the repo's *_LIVE_TEST
 # convention). Set DV_MANTIS_SKILLS_DIR to a real clone to exercise all 12.
 @pytest.mark.skipif(

@@ -3,13 +3,13 @@
 Two ChiaTools, each stood up on the worker that holds the Mantis workspace /
 design checkout (pin with ``task_options`` when constructing):
 
-* :class:`FindingStoreTool` — typed state mutations over ``workspace/findings``.
+* :class:`FindingStoreTool` -- typed state mutations over ``workspace/findings``.
   Giving the agent these instead of free-form file edits is the dv-mantis
   ``mantis-pipeline-adapter`` recommendation: the harness owns the schema, the
   LLM just calls ``write_finding`` / ``update_finding`` / ``delete_finding`` and
   returns ids, never re-emitting large JSON blobs.
 
-* :class:`SimTool` — runs an allow-listed simulator / formal binary in the
+* :class:`SimTool` -- runs an allow-listed simulator / formal binary in the
   sandbox. The reproduce and patch stages execute AI-generated testbenches; per
   both project READMEs those MUST run only inside the isolated sim container.
   The allow-list keeps a hallucinated ``$system("rm -rf ...")``-style command
@@ -134,7 +134,7 @@ class SimTool(ChiaTool):
         """Run a single simulator/formal command in the sandbox and return output.
 
         The command's program (argv[0], after any leading VAR=val assignments)
-        must be in the allow-list — call ``allowed_tools`` to see it. The command
+        must be in the allow-list -- call ``allowed_tools`` to see it. The command
         is executed **without a shell** (``shell=False``): shell operators such
         as ``&&``, ``|``, ``;``, backticks, ``$(...)`` and redirections are NOT
         interpreted and are passed as literal argv tokens. To chain steps, use a

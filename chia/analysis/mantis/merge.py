@@ -2,9 +2,9 @@
 
 These are the "harness owns the mutation" half of the ``mantis-dedupe`` and
 ``mantis-calibrate`` stages. The LLM decides *which* findings are duplicates and
-supplies impact/likelihood judgement; the mechanical work — union of code paths,
+supplies impact/likelihood judgement; the mechanical work -- union of code paths,
 taking the highest severity, concatenating history, computing a risk score and
-priority bucket — happens here in plain Python so it is reproducible and cannot
+priority bucket -- happens here in plain Python so it is reproducible and cannot
 be corrupted by an agent mangling JSON.
 
 Pure functions, no I/O, no Ray: unit-testable in isolation.
@@ -68,7 +68,7 @@ def merge_findings(primary: Dict[str, Any],
 # judgement (blast radius, exposure, the force-downgrade/cap rules) and attaches
 # prose (outrage_commentary, executive_summary); those stay with the agent. Here
 # we implement the formula, the privilege-based impact caps, the evidence caps,
-# and the priority bands — the parts that must be reproducible.
+# and the priority bands -- the parts that must be reproducible.
 # --------------------------------------------------------------------------- #
 
 # Impact seed by severity (1-5).

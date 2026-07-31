@@ -3,7 +3,7 @@
 ``FindingStore`` is the single source of truth for a run: the ``workspace/``
 directory that every stage reads from and writes to. Per the dv-mantis
 ``mantis-pipeline-adapter`` guidance, the *harness* owns all state mutation with
-deterministic code — the LLM never writes one-off scripts to append a JSON field
+deterministic code -- the LLM never writes one-off scripts to append a JSON field
 or merge two findings. The same operations are also surfaced to agents as MCP
 tools (see :mod:`chia.analysis.mantis.tools`) so a stage that legitimately needs
 to mutate state does so through a typed tool call rather than free-form file I/O.

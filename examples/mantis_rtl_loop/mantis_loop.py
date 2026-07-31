@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 from pathlib import Path
 
 import ray
@@ -75,7 +76,7 @@ def _run_stage(cfg, spec):
     if spec.fanout == FANOUT_INVESTIGATIONS:
         items = get(stages.list_investigations.chia_remote(cfg))
         label = lambda i, it: f"{spec.name}:{(it or {}).get('title', i)}"
-    else:  # FANOUT_FINDINGS — idempotent: skip findings already done for this stage
+    else:  # FANOUT_FINDINGS - idempotent: skip findings already done for this stage
         items = get(stages.list_finding_ids_for_stage.chia_remote(cfg, spec.name))
         label = lambda i, it: f"{spec.name}:{it}"
 
@@ -120,6 +121,9 @@ def main() -> None:
     ap.add_argument("--max-iters", type=int, default=flow_cfg.MAX_ITERATIONS)
     ap.add_argument("--stages", type=str, default=None,
                     help="comma-separated subset of stages to run (default: all)")
+    ap.add_argument("--out-dir", type=str, default=None,
+                    help="output/artifact directory for this run "
+                         "(default: config.ARTIFACT_DIR / $MANTIS_ARTIFACT_DIR)")
     ap.add_argument("--no-prepare", action="store_true",
                     help="skip cloning/resetting the design (reuse the checkout)")
     ap.add_argument("--no-archive", action="store_true",
@@ -134,22 +138,38 @@ def main() -> None:
     selected = [s for s in PIPELINE
                 if args.stages is None or s.name in set(args.stages.split(","))]
 
+    out_dir = Path(args.out_dir) if args.out_dir else Path(flow_cfg.ARTIFACT_DIR)
+
     if args.dry_run:
         print(f"backend={cfg['backend']} models={cfg['models']}")
         print(f"design={cfg['design_dir']} workspace={cfg['workspace_dir']}")
         print(f"skills_root={cfg['skills_root']}")
+        print(f"review_dirs={cfg['review_dirs'] or '(whole repo)'}")
+        print(f"out_dir={out_dir}")
         print("pipeline:")
         for s in selected:
-            print(f"  {s.name:14s} agent={s.uses_agent!s:5s} tier={s.tier:8s} "
+            if s.uses_agent:
+                ag = stages._resolve_agent(cfg, s.name, s.tier)
+                agent = f"{ag['backend']}:{ag['model']}"
+                if ag["effort"]:
+                    agent += f"/{ag['effort']}"
+            else:
+                agent = "(deterministic)"
+            print(f"  {s.name:14s} tier={s.tier:8s} agent={agent:32s} "
                   f"fanout={s.fanout:14s} sim={s.needs_sim}")
         return
 
     ray.init(address="auto",
              runtime_env={"py_modules": flow_cfg.PY_MODULES,
-                          "excludes": flow_cfg.RUNTIME_ENV_EXCLUDES},
+                          "excludes": flow_cfg.RUNTIME_ENV_EXCLUDES,
+                          # Workers fork from the raylet and re-import config.py
+                          # against the env the HEAD started with; ship the
+                          # driver's MANTIS_* env so a long-lived head's stale
+                          # environment can't override this run's config.
+                          "env_vars": {k: v for k, v in os.environ.items()
+                                       if k.startswith("MANTIS_")}},
              logging_level=logging.WARNING)
 
-    out_dir = Path(flow_cfg.ARTIFACT_DIR)
     meta_base = {"target": flow_cfg.TARGET_REPO_URL, "backend": cfg["backend"]}
 
     if not args.no_prepare:
